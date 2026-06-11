@@ -3,16 +3,19 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PDF to JPG Converter & Zipper</title>
+    <title>PDF Toolbox – Convert to JPG & Merge PDFs</title>
 
-    <!-- PDF.js -->
+    <!-- PDF.js (for converter) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js">
     </script>
-    <!-- JSZip -->
+    <!-- JSZip (for converter) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js">
     </script>
-    <!-- FileSaver.js -->
+    <!-- FileSaver.js (for downloading) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js">
+    </script>
+    <!-- pdf-lib (for merger) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js">
     </script>
 
     <style>
@@ -22,6 +25,9 @@
             --primary: #4f46e5;
             --primary-hover: #4338ca;
             --primary-light: #eef2ff;
+            --secondary: #0ea5e9;
+            --secondary-hover: #0284c7;
+            --secondary-light: #ecfeff;
             --text: #1e293b;
             --text-secondary: #64748b;
             --border: #e2e8f0;
@@ -32,19 +38,15 @@
             --error-bg: #fef2f2;
             --warning: #f59e0b;
             --warning-bg: #fffbeb;
-            --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
-            --shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.07), 0 2px 4px -2px rgba(0, 0, 0, 0.05);
-            --shadow-lg: 0 10px 25px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);
+            --shadow-sm: 0 1px 2px rgba(0,0,0,0.05);
+            --shadow: 0 4px 6px -1px rgba(0,0,0,0.07), 0 2px 4px -2px rgba(0,0,0,0.05);
+            --shadow-lg: 0 10px 25px -3px rgba(0,0,0,0.08), 0 4px 6px -4px rgba(0,0,0,0.04);
             --radius: 16px;
             --radius-sm: 10px;
             --transition: 0.2s cubic-bezier(0.4, 0, 0.2, 1);
         }
 
-        * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
 
         body {
             font-family: 'Segoe UI', 'Inter', system-ui, -apple-system, sans-serif;
@@ -60,32 +62,49 @@
 
         .container {
             width: 100%;
-            max-width: 720px;
+            max-width: 750px;
             display: flex;
             flex-direction: column;
             gap: 20px;
         }
 
-        /* Header */
-        .header {
+        /* Tab Bar */
+        .tab-bar {
+            display: flex;
+            gap: 12px;
+            background: var(--card-bg);
+            padding: 6px;
+            border-radius: 40px;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border);
+        }
+        .tab-option {
+            flex: 1;
             text-align: center;
-            padding: 8px 0;
-        }
-        .header .icon {
-            font-size: 48px;
-            margin-bottom: 4px;
-            display: block;
-        }
-        .header h1 {
-            font-size: 1.75rem;
-            font-weight: 700;
-            color: var(--text);
-            letter-spacing: -0.02em;
-        }
-        .header p {
-            font-size: 0.9rem;
+            padding: 14px 10px;
+            font-weight: 600;
+            font-size: 0.95rem;
+            border-radius: 34px;
+            cursor: pointer;
+            transition: var(--transition);
+            user-select: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
             color: var(--text-secondary);
-            margin-top: 2px;
+            background: transparent;
+            border: 2px solid transparent;
+        }
+        .tab-option.active {
+            background: var(--primary);
+            color: white;
+            box-shadow: 0 4px 12px rgba(79, 70, 229, 0.25);
+            border-color: var(--primary);
+        }
+        .tab-option:not(.active):hover {
+            background: #f1f5f9;
+            color: var(--text);
         }
 
         /* Card */
@@ -98,7 +117,7 @@
             transition: var(--transition);
         }
 
-        /* Upload Zone */
+        /* Upload Zone (shared) */
         .upload-zone {
             border: 2.5px dashed var(--border-dashed);
             border-radius: var(--radius-sm);
@@ -109,6 +128,7 @@
             background: #fafbfc;
             position: relative;
             user-select: none;
+            margin-bottom: 10px;
         }
         .upload-zone:hover,
         .upload-zone.drag-over {
@@ -148,10 +168,10 @@
             cursor: pointer;
         }
 
-        /* File List */
+        /* File list section */
         .file-list-section {
-            margin-top: 16px;
             display: none;
+            margin-top: 8px;
         }
         .file-list-section.visible {
             display: block;
@@ -167,7 +187,7 @@
             font-size: 0.9rem;
             color: var(--text);
         }
-        .file-list-header .clear-btn {
+        .clear-btn {
             background: none;
             border: 1px solid var(--border);
             padding: 6px 14px;
@@ -178,57 +198,65 @@
             transition: var(--transition);
             font-weight: 500;
         }
-        .file-list-header .clear-btn:hover {
+        .clear-btn:hover {
             background: var(--error-bg);
             border-color: var(--error);
             color: var(--error);
         }
         .file-list {
             display: flex;
-            flex-wrap: wrap;
-            gap: 8px;
-            max-height: 160px;
+            flex-direction: column;
+            gap: 6px;
+            max-height: 200px;
             overflow-y: auto;
         }
-        .file-tag {
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-            background: #f8fafc;
-            border: 1px solid var(--border);
-            border-radius: 22px;
-            padding: 7px 12px 7px 14px;
-            font-size: 0.82rem;
-            font-weight: 500;
-            color: var(--text);
-            transition: var(--transition);
-            white-space: nowrap;
-        }
-        .file-tag .pdf-icon {
-            font-size: 1rem;
-        }
-        .file-tag .remove-file {
-            cursor: pointer;
-            font-size: 0.75rem;
-            color: #94a3b8;
-            border-radius: 50%;
-            width: 20px;
-            height: 20px;
+        .file-item {
             display: flex;
             align-items: center;
-            justify-content: center;
-            transition: var(--transition);
+            justify-content: space-between;
+            background: #f8fafc;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-size: 0.82rem;
+            font-weight: 500;
+        }
+        .file-info {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            overflow: hidden;
+            flex: 1;
+        }
+        .file-info .icon {
+            font-size: 1.1rem;
+        }
+        .file-info .name {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            max-width: 200px;
+        }
+        .file-actions {
+            display: flex;
+            gap: 5px;
+        }
+        .order-btn, .remove-btn {
+            background: #e2e8f0;
             border: none;
-            background: transparent;
-            font-weight: 700;
-            line-height: 1;
+            border-radius: 6px;
+            padding: 4px 8px;
+            cursor: pointer;
+            font-size: 0.7rem;
+            font-weight: 600;
+            color: var(--text);
+            transition: var(--transition);
         }
-        .file-tag .remove-file:hover {
-            background: #fee2e2;
-            color: var(--error);
-        }
+        .order-btn:hover { background: #cbd5e1; }
+        .remove-btn { background: #fee2e2; color: var(--error); }
+        .remove-btn:hover { background: #fecaca; }
 
-        /* Settings */
+        /* Settings (converter only) */
         .settings-row {
             display: flex;
             gap: 20px;
@@ -259,13 +287,6 @@
         .setting-group input[type="range"] {
             width: 100%;
             accent-color: var(--primary);
-            cursor: pointer;
-            height: 6px;
-        }
-        .setting-hint {
-            font-size: 0.7rem;
-            color: var(--text-secondary);
-            margin-top: 2px;
         }
 
         /* Buttons */
@@ -273,7 +294,7 @@
             display: flex;
             gap: 10px;
             flex-wrap: wrap;
-            margin-top: 4px;
+            margin-top: 16px;
         }
         .btn {
             padding: 13px 24px;
@@ -287,17 +308,15 @@
             align-items: center;
             gap: 8px;
             justify-content: center;
-            letter-spacing: -0.01em;
         }
         .btn-primary {
             background: var(--primary);
             color: #fff;
             flex: 1;
-            box-shadow: 0 4px 14px rgba(79, 70, 229, 0.3);
+            box-shadow: 0 4px 14px rgba(79,70,229,0.3);
         }
         .btn-primary:hover:not(:disabled) {
             background: var(--primary-hover);
-            box-shadow: 0 6px 20px rgba(79, 70, 229, 0.4);
             transform: translateY(-1px);
         }
         .btn-primary:disabled {
@@ -305,27 +324,30 @@
             cursor: not-allowed;
             box-shadow: none;
         }
+        .btn-secondary {
+            background: var(--secondary);
+            color: #fff;
+            flex: 1;
+            box-shadow: 0 4px 14px rgba(14,165,233,0.3);
+        }
+        .btn-secondary:hover:not(:disabled) {
+            background: var(--secondary-hover);
+            transform: translateY(-1px);
+        }
         .btn-download {
             background: var(--success);
             color: #fff;
             flex: 1;
-            box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
-            text-decoration: none;
+            box-shadow: 0 4px 14px rgba(16,185,129,0.3);
             animation: pulse-glow 2s ease-in-out infinite;
         }
         .btn-download:hover {
             background: #059669;
-            box-shadow: 0 6px 20px rgba(16, 185, 129, 0.45);
             transform: translateY(-1px);
         }
         @keyframes pulse-glow {
-            0%,
-            100% {
-                box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3);
-            }
-            50% {
-                box-shadow: 0 6px 26px rgba(16, 185, 129, 0.55);
-            }
+            0%,100% { box-shadow: 0 4px 14px rgba(16,185,129,0.3); }
+            50% { box-shadow: 0 6px 26px rgba(16,185,129,0.55); }
         }
 
         /* Progress */
@@ -333,24 +355,11 @@
             display: none;
             margin-top: 16px;
         }
-        .progress-section.visible {
-            display: block;
-        }
+        .progress-section.visible { display: block; }
         .progress-info {
             display: flex;
             justify-content: space-between;
-            align-items: center;
             margin-bottom: 8px;
-        }
-        .progress-info .status-text {
-            font-size: 0.85rem;
-            font-weight: 500;
-            color: var(--text);
-        }
-        .progress-info .status-percent {
-            font-size: 0.85rem;
-            font-weight: 700;
-            color: var(--primary);
         }
         .progress-bar-outer {
             width: 100%;
@@ -374,7 +383,7 @@
             min-height: 18px;
         }
 
-        /* Download Section */
+        /* Download section */
         .download-section {
             display: none;
             text-align: center;
@@ -384,26 +393,11 @@
             border-radius: var(--radius-sm);
             border: 1px solid #a7f3d0;
         }
-        .download-section.visible {
-            display: block;
-        }
-        .download-section .success-icon {
-            font-size: 36px;
-            display: block;
-            margin-bottom: 4px;
-        }
-        .download-section h4 {
-            font-weight: 700;
-            color: #065f46;
-            margin-bottom: 2px;
-        }
-        .download-section .zip-size {
-            font-size: 0.8rem;
-            color: #047857;
-            margin-bottom: 10px;
-        }
+        .download-section.visible { display: block; }
+        .download-section .success-icon { font-size: 36px; }
+        .download-section h4 { font-weight: 700; color: #065f46; margin-bottom: 2px; }
+        .download-section .zip-size { font-size: 0.8rem; color: #047857; margin-bottom: 10px; }
 
-        /* Toast / message */
         .toast {
             position: fixed;
             top: 20px;
@@ -418,624 +412,648 @@
             z-index: 1000;
             pointer-events: none;
             opacity: 0;
-            transition: opacity 0.3s ease, transform 0.3s ease;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            transition: opacity 0.3s, transform 0.3s;
         }
         .toast.show {
             opacity: 1;
             transform: translateX(-50%) translateY(4px);
         }
-        .toast.error {
-            background: var(--error);
-        }
+        .toast.error { background: var(--error); }
 
-        /* Responsive */
+        .mode-content { display: none; }
+        .mode-content.active { display: block; }
+
         @media (max-width: 500px) {
-            .card {
-                padding: 18px 14px;
-            }
-            .upload-zone {
-                padding: 28px 14px;
-            }
-            .settings-row {
-                flex-direction: column;
-                gap: 12px;
-            }
-            .btn-row {
-                flex-direction: column;
-            }
-            .header h1 {
-                font-size: 1.35rem;
-            }
+            .card { padding: 18px 14px; }
+            .tab-option { font-size: 0.8rem; padding: 12px 6px; }
+            .settings-row { flex-direction: column; gap: 12px; }
+            .btn-row { flex-direction: column; }
         }
     </style>
 </head>
 <body>
 
-    <div class="container">
-        <!-- Header -->
-        <div class="header">
-            <span class="icon">📄➡️🖼️</span>
-            <h1>PDF to JPG Converter</h1>
-            <p>Convert PDF pages to images &amp; download as ZIP</p>
+<div class="container">
+    <!-- Tab Selection -->
+    <div class="tab-bar" id="tabBar">
+        <div class="tab-option active" data-mode="convert" id="tabConvert">
+            🖼️ PDF to JPG
         </div>
+        <div class="tab-option" data-mode="merge" id="tabMerge">
+            📑 PDF Merger
+        </div>
+    </div>
 
-        <!-- Main Card -->
-        <div class="card" id="mainCard">
-            <!-- Upload Zone -->
-            <div class="upload-zone" id="uploadZone">
+    <!-- Converter Mode Content -->
+    <div class="mode-content active" id="convertMode">
+        <div class="card">
+            <div class="upload-zone" id="convertUploadZone">
                 <span class="upload-icon">📤</span>
                 <h3>Drop PDF files here</h3>
                 <p>or click to browse — multiple files supported</p>
-                <input type="file" id="fileInput" accept=".pdf,application/pdf" multiple />
+                <input type="file" id="convertFileInput" accept=".pdf,application/pdf" multiple />
             </div>
-
-            <!-- File List -->
-            <div class="file-list-section" id="fileListSection">
+            <div class="file-list-section" id="convertFileListSection">
                 <div class="file-list-header">
-                    <span id="fileCountLabel">0 PDF(s) selected</span>
-                    <button class="clear-btn" id="clearAllBtn">✕ Clear All</button>
+                    <span id="convertFileCount">0 PDF(s) selected</span>
+                    <button class="clear-btn" id="convertClearBtn">✕ Clear All</button>
                 </div>
-                <div class="file-list" id="fileList"></div>
+                <div class="file-list" id="convertFileList"></div>
             </div>
-
-            <!-- Settings -->
             <div class="settings-row">
                 <div class="setting-group">
                     <label>🔍 Output Scale <span class="val" id="scaleVal">2.0x</span></label>
                     <input type="range" id="scaleSlider" min="1" max="5" step="0.5" value="2" />
-                    <span class="setting-hint">Higher = sharper images, larger files</span>
                 </div>
                 <div class="setting-group">
                     <label>🖼️ JPEG Quality <span class="val" id="qualityVal">90%</span></label>
                     <input type="range" id="qualitySlider" min="50" max="100" step="5" value="90" />
-                    <span class="setting-hint">Higher = better quality, larger files</span>
                 </div>
             </div>
-
-            <!-- Action Buttons -->
             <div class="btn-row">
-                <button class="btn btn-primary" id="convertBtn" disabled>
-                    ⚡ Convert &amp; Create ZIP
-                </button>
+                <button class="btn btn-primary" id="convertBtn" disabled>⚡ Convert &amp; Create ZIP</button>
             </div>
-
-            <!-- Progress -->
-            <div class="progress-section" id="progressSection">
+            <div class="progress-section" id="convertProgress">
                 <div class="progress-info">
-                    <span class="status-text" id="statusText">Processing...</span>
-                    <span class="status-percent" id="statusPercent">0%</span>
+                    <span id="convertStatusText">Processing...</span>
+                    <span id="convertStatusPercent">0%</span>
                 </div>
                 <div class="progress-bar-outer">
-                    <div class="progress-bar-inner" id="progressBar"></div>
+                    <div class="progress-bar-inner" id="convertProgressBar"></div>
                 </div>
-                <div class="progress-detail" id="progressDetail"></div>
+                <div class="progress-detail" id="convertProgressDetail"></div>
             </div>
-
-            <!-- Download Section -->
-            <div class="download-section" id="downloadSection">
+            <div class="download-section" id="convertDownloadSection">
                 <span class="success-icon">✅</span>
                 <h4>Your ZIP is ready!</h4>
                 <p class="zip-size" id="zipSizeLabel"></p>
-                <button class="btn btn-download" id="downloadBtn">
-                    💾 Download ZIP File
-                </button>
+                <button class="btn btn-download" id="convertDownloadBtn">💾 Download ZIP</button>
             </div>
         </div>
     </div>
 
-    <!-- Toast -->
-    <div class="toast" id="toast"></div>
+    <!-- Merger Mode Content -->
+    <div class="mode-content" id="mergeMode">
+        <div class="card">
+            <div class="upload-zone" id="mergeUploadZone">
+                <span class="upload-icon">📂</span>
+                <h3>Drop PDFs to merge</h3>
+                <p>Add at least 2 PDF files — order matters!</p>
+                <input type="file" id="mergeFileInput" accept=".pdf,application/pdf" multiple />
+            </div>
+            <div class="file-list-section" id="mergeFileListSection">
+                <div class="file-list-header">
+                    <span id="mergeFileCount">0 PDF(s) added</span>
+                    <button class="clear-btn" id="mergeClearBtn">✕ Clear All</button>
+                </div>
+                <div class="file-list" id="mergeFileList"></div>
+            </div>
+            <div class="btn-row">
+                <button class="btn btn-secondary" id="mergeBtn" disabled>🔗 Merge PDFs &amp; Download</button>
+            </div>
+            <div class="progress-section" id="mergeProgress">
+                <div class="progress-info">
+                    <span id="mergeStatusText">Merging...</span>
+                </div>
+                <div class="progress-detail" id="mergeProgressDetail"></div>
+            </div>
+            <div class="download-section" id="mergeDownloadSection">
+                <span class="success-icon">✅</span>
+                <h4>Merged PDF ready</h4>
+                <p class="zip-size" id="mergePdfSize"></p>
+                <button class="btn btn-download" id="mergeDownloadBtn">💾 Download Merged PDF</button>
+            </div>
+        </div>
+    </div>
+</div>
 
-    <script>
-        (function() {
-            // ──────────────────────────────────────
-            // Set PDF.js worker
-            // ──────────────────────────────────────
-            if (typeof pdfjsLib !== 'undefined') {
-                pdfjsLib.GlobalWorkerOptions.workerSrc =
-                    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+<div class="toast" id="toast"></div>
+
+<script>
+    (function() {
+        // ──────────────────────────────────────
+        // Worker setup
+        // ──────────────────────────────────────
+        if (typeof pdfjsLib !== 'undefined') {
+            pdfjsLib.GlobalWorkerOptions.workerSrc =
+                'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        }
+
+        // ──────────────────────────────────────
+        // Global DOM
+        // ──────────────────────────────────────
+        const toast = document.getElementById('toast');
+        let toastTimer;
+
+        function showToast(message, isError = false) {
+            clearTimeout(toastTimer);
+            toast.textContent = message;
+            toast.className = 'toast' + (isError ? ' error' : '');
+            toast.classList.add('show');
+            toastTimer = setTimeout(() => toast.classList.remove('show'), 2800);
+        }
+
+        // ──────────────────────────────────────
+        // Mode switching
+        // ──────────────────────────────────────
+        const tabConvert = document.getElementById('tabConvert');
+        const tabMerge = document.getElementById('tabMerge');
+        const convertMode = document.getElementById('convertMode');
+        const mergeMode = document.getElementById('mergeMode');
+
+        function switchMode(mode) {
+            if (mode === 'convert') {
+                tabConvert.classList.add('active');
+                tabMerge.classList.remove('active');
+                convertMode.classList.add('active');
+                mergeMode.classList.remove('active');
+            } else {
+                tabMerge.classList.add('active');
+                tabConvert.classList.remove('active');
+                mergeMode.classList.add('active');
+                convertMode.classList.remove('active');
             }
+        }
+        tabConvert.addEventListener('click', () => switchMode('convert'));
+        tabMerge.addEventListener('click', () => switchMode('merge'));
 
-            // ──────────────────────────────────────
-            // DOM references
-            // ──────────────────────────────────────
-            const uploadZone = document.getElementById('uploadZone');
-            const fileInput = document.getElementById('fileInput');
-            const fileListSection = document.getElementById('fileListSection');
-            const fileList = document.getElementById('fileList');
-            const fileCountLabel = document.getElementById('fileCountLabel');
-            const clearAllBtn = document.getElementById('clearAllBtn');
-            const convertBtn = document.getElementById('convertBtn');
-            const scaleSlider = document.getElementById('scaleSlider');
-            const qualitySlider = document.getElementById('qualitySlider');
-            const scaleVal = document.getElementById('scaleVal');
-            const qualityVal = document.getElementById('qualityVal');
-            const progressSection = document.getElementById('progressSection');
-            const progressBar = document.getElementById('progressBar');
-            const statusText = document.getElementById('statusText');
-            const statusPercent = document.getElementById('statusPercent');
-            const progressDetail = document.getElementById('progressDetail');
-            const downloadSection = document.getElementById('downloadSection');
-            const downloadBtn = document.getElementById('downloadBtn');
-            const zipSizeLabel = document.getElementById('zipSizeLabel');
-            const toast = document.getElementById('toast');
+        // ──────────────────────────────────────
+        // Converter Module
+        // ──────────────────────────────────────
+        const convertUploadZone = document.getElementById('convertUploadZone');
+        const convertFileInput = document.getElementById('convertFileInput');
+        const convertFileListSection = document.getElementById('convertFileListSection');
+        const convertFileList = document.getElementById('convertFileList');
+        const convertFileCount = document.getElementById('convertFileCount');
+        const convertClearBtn = document.getElementById('convertClearBtn');
+        const convertBtn = document.getElementById('convertBtn');
+        const scaleSlider = document.getElementById('scaleSlider');
+        const qualitySlider = document.getElementById('qualitySlider');
+        const scaleVal = document.getElementById('scaleVal');
+        const qualityVal = document.getElementById('qualityVal');
+        const convertProgress = document.getElementById('convertProgress');
+        const convertProgressBar = document.getElementById('convertProgressBar');
+        const convertStatusText = document.getElementById('convertStatusText');
+        const convertStatusPercent = document.getElementById('convertStatusPercent');
+        const convertProgressDetail = document.getElementById('convertProgressDetail');
+        const convertDownloadSection = document.getElementById('convertDownloadSection');
+        const convertDownloadBtn = document.getElementById('convertDownloadBtn');
+        const zipSizeLabel = document.getElementById('zipSizeLabel');
 
-            // ──────────────────────────────────────
-            // State
-            // ──────────────────────────────────────
-            let selectedFiles = []; // Array of File objects
-            let generatedZipBlob = null;
-            let isProcessing = false;
+        let converterFiles = [];
+        let converterZipBlob = null;
+        let isConverting = false;
 
-            // ──────────────────────────────────────
-            // Toast helper
-            // ──────────────────────────────────────
-            let toastTimer;
-
-            function showToast(message, isError = false) {
-                clearTimeout(toastTimer);
-                toast.textContent = message;
-                toast.className = 'toast' + (isError ? ' error' : '');
-                toast.classList.add('show');
-                toastTimer = setTimeout(() => {
-                    toast.classList.remove('show');
-                }, 2800);
+        function updateConverterFileUI() {
+            convertFileList.innerHTML = '';
+            if (converterFiles.length === 0) {
+                convertFileListSection.classList.remove('visible');
+                convertBtn.disabled = true;
+                convertFileCount.textContent = '0 PDF(s) selected';
+                return;
             }
+            convertFileListSection.classList.add('visible');
+            convertFileCount.textContent = `${converterFiles.length} PDF(s) selected`;
+            convertBtn.disabled = isConverting;
 
-            // ──────────────────────────────────────
-            // Update UI state
-            // ──────────────────────────────────────
-            function updateFileListUI() {
-                fileList.innerHTML = '';
-                if (selectedFiles.length === 0) {
-                    fileListSection.classList.remove('visible');
-                    convertBtn.disabled = true;
-                    fileCountLabel.textContent = '0 PDF(s) selected';
-                    return;
-                }
-                fileListSection.classList.add('visible');
-                fileCountLabel.textContent = `${selectedFiles.length} PDF(s) selected`;
-                convertBtn.disabled = isProcessing;
-
-                selectedFiles.forEach((file, index) => {
-                    const tag = document.createElement('span');
-                    tag.className = 'file-tag';
-                    tag.innerHTML = `
-                        <span class="pdf-icon">📕</span>
-                        <span>${escapeHTML(file.name)}</span>
-                        <button class="remove-file" data-index="${index}" title="Remove">✕</button>
-                    `;
-                    fileList.appendChild(tag);
+            converterFiles.forEach((file, index) => {
+                const item = document.createElement('div');
+                item.className = 'file-item';
+                item.innerHTML = `
+                    <div class="file-info">
+                        <span class="icon">📕</span>
+                        <span class="name">${escapeHTML(file.name)}</span>
+                    </div>
+                    <div class="file-actions">
+                        <button class="remove-btn" data-index="${index}">✕</button>
+                    </div>
+                `;
+                convertFileList.appendChild(item);
+            });
+            // Attach remove handlers
+            convertFileList.querySelectorAll('.remove-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    const idx = parseInt(btn.dataset.index);
+                    converterFiles.splice(idx, 1);
+                    updateConverterFileUI();
+                    resetConverterOutput();
+                    syncConverterInput();
                 });
+            });
+        }
 
-                // Attach remove handlers
-                fileList.querySelectorAll('.remove-file').forEach(btn => {
-                    btn.addEventListener('click', (e) => {
-                        e.stopPropagation();
-                        const idx = parseInt(btn.dataset.index);
-                        removeFile(idx);
-                    });
+        function syncConverterInput() {
+            const dt = new DataTransfer();
+            converterFiles.forEach(f => dt.items.add(f));
+            convertFileInput.files = dt.files;
+        }
+
+        function resetConverterOutput() {
+            converterZipBlob = null;
+            convertDownloadSection.classList.remove('visible');
+            convertProgress.classList.remove('visible');
+            convertProgressBar.style.width = '0%';
+            convertStatusPercent.textContent = '0%';
+            convertStatusText.textContent = 'Processing...';
+            convertProgressDetail.textContent = '';
+            zipSizeLabel.textContent = '';
+        }
+
+        convertClearBtn.addEventListener('click', () => {
+            if (isConverting) return;
+            converterFiles = [];
+            convertFileInput.value = '';
+            updateConverterFileUI();
+            resetConverterOutput();
+        });
+
+        convertFileInput.addEventListener('change', () => {
+            if (isConverting) return;
+            const incoming = Array.from(convertFileInput.files).filter(f =>
+                f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+            );
+            const existingKeys = new Set(converterFiles.map(f => `${f.name}__${f.size}__${f.lastModified}`));
+            let added = 0;
+            incoming.forEach(f => {
+                const key = `${f.name}__${f.size}__${f.lastModified}`;
+                if (!existingKeys.has(key)) {
+                    converterFiles.push(f);
+                    existingKeys.add(key);
+                    added++;
+                }
+            });
+            if (added > 0) {
+                resetConverterOutput();
+                updateConverterFileUI();
+                syncConverterInput();
+                showToast(`✅ Added ${added} PDF(s)`);
+            } else if (incoming.length > 0) {
+                showToast('All files already in list.', true);
+            }
+            convertFileInput.value = '';
+            syncConverterInput();
+        });
+
+        // Drag & drop for converter
+        convertUploadZone.addEventListener('dragover', (e) => {
+            if (isConverting) return;
+            e.preventDefault();
+            convertUploadZone.classList.add('drag-over');
+        });
+        convertUploadZone.addEventListener('dragleave', () => convertUploadZone.classList.remove('drag-over'));
+        convertUploadZone.addEventListener('drop', (e) => {
+            if (isConverting) return;
+            e.preventDefault();
+            convertUploadZone.classList.remove('drag-over');
+            const files = Array.from(e.dataTransfer.files).filter(f =>
+                f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+            );
+            const existingKeys = new Set(converterFiles.map(f => `${f.name}__${f.size}__${f.lastModified}`));
+            let added = 0;
+            files.forEach(f => {
+                const key = `${f.name}__${f.size}__${f.lastModified}`;
+                if (!existingKeys.has(key)) {
+                    converterFiles.push(f);
+                    existingKeys.add(key);
+                    added++;
+                }
+            });
+            if (added > 0) {
+                resetConverterOutput();
+                updateConverterFileUI();
+                syncConverterInput();
+                showToast(`✅ Added ${added} PDF(s)`);
+            } else if (files.length > 0) {
+                showToast('All files already in list.', true);
+            }
+        });
+        convertUploadZone.addEventListener('click', (e) => {
+            if (isConverting) return;
+            if (e.target !== convertFileInput) convertFileInput.click();
+        });
+
+        // Sliders
+        scaleSlider.addEventListener('input', () => {
+            scaleVal.textContent = parseFloat(scaleSlider.value).toFixed(1) + 'x';
+        });
+        qualitySlider.addEventListener('input', () => {
+            qualityVal.textContent = qualitySlider.value + '%';
+        });
+
+        // Converter action
+        convertBtn.addEventListener('click', async () => {
+            if (isConverting || converterFiles.length === 0) return;
+            if (typeof pdfjsLib === 'undefined' || typeof JSZip === 'undefined' || typeof saveAs === 'undefined') {
+                showToast('Required libraries not loaded. Refresh page.', true);
+                return;
+            }
+            isConverting = true;
+            convertBtn.disabled = true;
+            convertBtn.textContent = '⏳ Converting...';
+            resetConverterOutput();
+            convertProgress.classList.add('visible');
+
+            const scale = parseFloat(scaleSlider.value);
+            const quality = parseInt(qualitySlider.value) / 100;
+            const zip = new JSZip();
+            let totalPages = 0;
+            const pdfInfos = [];
+
+            try {
+                convertStatusText.textContent = 'Analyzing PDFs...';
+                for (const file of converterFiles) {
+                    const buf = await file.arrayBuffer();
+                    const pdf = await pdfjsLib.getDocument({ data: buf.slice(0) }).promise;
+                    totalPages += pdf.numPages;
+                    let folder = file.name.replace(/\.pdf$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/\.+$/, '') || 'PDF';
+                    pdfInfos.push({ pdf, folder, numPages: pdf.numPages, file });
+                }
+                if (totalPages === 0) throw new Error('No pages found.');
+
+                let processed = 0;
+                for (const info of pdfInfos) {
+                    const folder = zip.folder(info.folder);
+                    for (let p = 1; p <= info.numPages; p++) {
+                        convertProgressDetail.textContent = `Rendering: ${info.file.name} page ${p}/${info.numPages}`;
+                        const page = await info.pdf.getPage(p);
+                        const viewport = page.getViewport({ scale });
+                        const canvas = document.createElement('canvas');
+                        canvas.width = Math.floor(viewport.width);
+                        canvas.height = Math.floor(viewport.height);
+                        const ctx = canvas.getContext('2d');
+                        await page.render({ canvasContext: ctx, viewport }).promise;
+                        const blob = await new Promise(res => canvas.toBlob(res, 'image/jpeg', quality));
+                        const pad = String(p).padStart(Math.max(3, String(info.numPages).length), '0');
+                        folder.file(`page_${pad}.jpg`, blob);
+                        processed++;
+                        const pct = Math.round((processed / totalPages) * 90);
+                        convertProgressBar.style.width = pct + '%';
+                        convertStatusPercent.textContent = pct + '%';
+                    }
+                }
+                convertStatusText.textContent = 'Creating ZIP...';
+                convertProgressDetail.textContent = 'Compressing...';
+                const zipBlob = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE' }, (meta) => {
+                    const pct = 90 + Math.round(meta.percent * 0.1);
+                    convertProgressBar.style.width = pct + '%';
+                    convertStatusPercent.textContent = pct + '%';
                 });
+                converterZipBlob = zipBlob;
+                convertProgressBar.style.width = '100%';
+                convertStatusPercent.textContent = '100%';
+                convertStatusText.textContent = 'Done!';
+                const size = zipBlob.size > 1024*1024 ? (zipBlob.size/(1024*1024)).toFixed(2)+' MB' : (zipBlob.size/1024).toFixed(1)+' KB';
+                zipSizeLabel.textContent = `ZIP size: ${size} • ${totalPages} image(s)`;
+                convertDownloadSection.classList.add('visible');
+                showToast('🎉 Conversion complete!');
+            } catch (err) {
+                convertProgressDetail.textContent = '❌ Error: ' + err.message;
+                showToast('❌ ' + err.message, true);
+            } finally {
+                isConverting = false;
+                convertBtn.disabled = converterFiles.length === 0;
+                convertBtn.textContent = '⚡ Convert & Create ZIP';
+                pdfInfos.forEach(i => { try { i.pdf.destroy(); } catch(e) {} });
             }
+        });
 
-            function escapeHTML(str) {
-                const div = document.createElement('div');
-                div.textContent = str;
-                return div.innerHTML;
+        convertDownloadBtn.addEventListener('click', () => {
+            if (converterZipBlob) {
+                saveAs(converterZipBlob, `pdf_converted_${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.zip`);
             }
+        });
 
-            function removeFile(index) {
-                if (isProcessing) return;
-                selectedFiles.splice(index, 1);
-                updateFileListUI();
-                resetOutput();
-                // Update fileInput to reflect the change (clear and rebuild)
-                rebuildFileInput();
+        // ──────────────────────────────────────
+        // Merger Module
+        // ──────────────────────────────────────
+        const mergeUploadZone = document.getElementById('mergeUploadZone');
+        const mergeFileInput = document.getElementById('mergeFileInput');
+        const mergeFileListSection = document.getElementById('mergeFileListSection');
+        const mergeFileList = document.getElementById('mergeFileList');
+        const mergeFileCount = document.getElementById('mergeFileCount');
+        const mergeClearBtn = document.getElementById('mergeClearBtn');
+        const mergeBtn = document.getElementById('mergeBtn');
+        const mergeProgress = document.getElementById('mergeProgress');
+        const mergeStatusText = document.getElementById('mergeStatusText');
+        const mergeProgressDetail = document.getElementById('mergeProgressDetail');
+        const mergeDownloadSection = document.getElementById('mergeDownloadSection');
+        const mergeDownloadBtn = document.getElementById('mergeDownloadBtn');
+        const mergePdfSize = document.getElementById('mergePdfSize');
+
+        let mergerFiles = [];
+        let mergedPdfBlob = null;
+        let isMerging = false;
+
+        function updateMergerFileUI() {
+            mergeFileList.innerHTML = '';
+            if (mergerFiles.length === 0) {
+                mergeFileListSection.classList.remove('visible');
+                mergeBtn.disabled = true;
+                mergeFileCount.textContent = '0 PDF(s) added';
+                return;
             }
+            mergeFileListSection.classList.add('visible');
+            mergeFileCount.textContent = `${mergerFiles.length} PDF(s) added`;
+            mergeBtn.disabled = isMerging || mergerFiles.length < 2;
 
-            function clearAllFiles() {
-                if (isProcessing) return;
-                selectedFiles = [];
-                fileInput.value = '';
-                updateFileListUI();
-                resetOutput();
-            }
+            mergerFiles.forEach((file, index) => {
+                const item = document.createElement('div');
+                item.className = 'file-item';
+                item.innerHTML = `
+                    <div class="file-info">
+                        <span class="icon">📄</span>
+                        <span class="name">${index+1}. ${escapeHTML(file.name)}</span>
+                    </div>
+                    <div class="file-actions">
+                        <button class="order-btn up-btn" data-index="${index}" ${index===0?'disabled':''}>▲</button>
+                        <button class="order-btn down-btn" data-index="${index}" ${index===mergerFiles.length-1?'disabled':''}>▼</button>
+                        <button class="remove-btn" data-index="${index}">✕</button>
+                    </div>
+                `;
+                mergeFileList.appendChild(item);
+            });
 
-            function rebuildFileInput() {
-                // FileList from input is read-only; we use a DataTransfer to rebuild
-                const dt = new DataTransfer();
-                selectedFiles.forEach(f => dt.items.add(f));
-                fileInput.files = dt.files;
-            }
-
-            function resetOutput() {
-                generatedZipBlob = null;
-                downloadSection.classList.remove('visible');
-                progressSection.classList.remove('visible');
-                progressBar.style.width = '0%';
-                statusPercent.textContent = '0%';
-                statusText.textContent = 'Processing...';
-                progressDetail.textContent = '';
-                zipSizeLabel.textContent = '';
-            }
-
-            function setProcessingState(processing) {
-                isProcessing = processing;
-                convertBtn.disabled = processing || selectedFiles.length === 0;
-                if (processing) {
-                    convertBtn.textContent = '⏳ Converting...';
-                } else {
-                    convertBtn.textContent = '⚡ Convert & Create ZIP';
-                }
-                // Disable/Enable sliders
-                scaleSlider.disabled = processing;
-                qualitySlider.disabled = processing;
-                clearAllBtn.style.pointerEvents = processing ? 'none' : 'auto';
-                clearAllBtn.style.opacity = processing ? '0.5' : '1';
-                // Disable remove buttons
-                fileList.querySelectorAll('.remove-file').forEach(b => {
-                    b.disabled = processing;
-                    b.style.pointerEvents = processing ? 'none' : 'auto';
-                    b.style.opacity = processing ? '0.4' : '1';
-                });
-                // Upload zone
-                uploadZone.style.pointerEvents = processing ? 'none' : 'auto';
-                uploadZone.style.opacity = processing ? '0.6' : '1';
-                fileInput.disabled = processing;
-            }
-
-            // ──────────────────────────────────────
-            // Slider updates
-            // ──────────────────────────────────────
-            function updateSliderLabels() {
-                scaleVal.textContent = parseFloat(scaleSlider.value).toFixed(1) + 'x';
-                qualityVal.textContent = qualitySlider.value + '%';
-            }
-            scaleSlider.addEventListener('input', updateSliderLabels);
-            qualitySlider.addEventListener('input', updateSliderLabels);
-            updateSliderLabels();
-
-            // ──────────────────────────────────────
-            // File input handlers
-            // ──────────────────────────────────────
-            fileInput.addEventListener('change', () => {
-                if (isProcessing) return;
-                const incomingFiles = Array.from(fileInput.files);
-                // Filter for PDFs only
-                const pdfFiles = incomingFiles.filter(f =>
-                    f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
-                );
-                const nonPdf = incomingFiles.filter(f =>
-                    f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')
-                );
-                if (nonPdf.length > 0) {
-                    showToast(`⚠️ Skipped ${nonPdf.length} non-PDF file(s)`, true);
-                }
-                if (pdfFiles.length === 0 && incomingFiles.length > 0) {
-                    showToast('Please select valid PDF files.', true);
-                    fileInput.value = '';
-                    return;
-                }
-                // Add unique files (by name + size + lastModified as rough dedup)
-                const existingKeys = new Set(
-                    selectedFiles.map(f => `${f.name}__${f.size}__${f.lastModified}`)
-                );
-                let addedCount = 0;
-                pdfFiles.forEach(f => {
-                    const key = `${f.name}__${f.size}__${f.lastModified}`;
-                    if (!existingKeys.has(key)) {
-                        selectedFiles.push(f);
-                        existingKeys.add(key);
-                        addedCount++;
+            // Attach move up/down & remove
+            mergeFileList.querySelectorAll('.up-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.dataset.index);
+                    if (idx > 0) {
+                        [mergerFiles[idx-1], mergerFiles[idx]] = [mergerFiles[idx], mergerFiles[idx-1]];
+                        updateMergerFileUI();
+                        syncMergerInput();
+                        resetMergerOutput();
                     }
                 });
-                if (addedCount > 0) {
-                    resetOutput();
-                    updateFileListUI();
-                    rebuildFileInput();
-                    if (addedCount < pdfFiles.length) {
-                        showToast(`Added ${addedCount} new PDF(s) — duplicates skipped.`);
-                    } else {
-                        showToast(`✅ Added ${addedCount} PDF(s)`);
-                    }
-                } else if (pdfFiles.length > 0) {
-                    showToast('All selected files are already in the list.', true);
-                }
-                // Reset input so same file can be re-selected if needed
-                fileInput.value = '';
-                rebuildFileInput();
             });
-
-            clearAllBtn.addEventListener('click', clearAllFiles);
-
-            // ──────────────────────────────────────
-            // Drag and Drop
-            // ──────────────────────────────────────
-            uploadZone.addEventListener('dragover', (e) => {
-                if (isProcessing) return;
-                e.preventDefault();
-                e.stopPropagation();
-                uploadZone.classList.add('drag-over');
-            });
-            uploadZone.addEventListener('dragleave', (e) => {
-                e.preventDefault();
-                e.stopPropagation();
-                uploadZone.classList.remove('drag-over');
-            });
-            uploadZone.addEventListener('drop', (e) => {
-                if (isProcessing) return;
-                e.preventDefault();
-                e.stopPropagation();
-                uploadZone.classList.remove('drag-over');
-                const droppedFiles = Array.from(e.dataTransfer.files);
-                const pdfFiles = droppedFiles.filter(f =>
-                    f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
-                );
-                const nonPdf = droppedFiles.filter(f =>
-                    f.type !== 'application/pdf' && !f.name.toLowerCase().endsWith('.pdf')
-                );
-                if (nonPdf.length > 0) {
-                    showToast(`⚠️ Skipped ${nonPdf.length} non-PDF file(s)`, true);
-                }
-                if (pdfFiles.length === 0) {
-                    showToast('Please drop valid PDF files.', true);
-                    return;
-                }
-                const existingKeys = new Set(
-                    selectedFiles.map(f => `${f.name}__${f.size}__${f.lastModified}`)
-                );
-                let addedCount = 0;
-                pdfFiles.forEach(f => {
-                    const key = `${f.name}__${f.size}__${f.lastModified}`;
-                    if (!existingKeys.has(key)) {
-                        selectedFiles.push(f);
-                        existingKeys.add(key);
-                        addedCount++;
+            mergeFileList.querySelectorAll('.down-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.dataset.index);
+                    if (idx < mergerFiles.length - 1) {
+                        [mergerFiles[idx], mergerFiles[idx+1]] = [mergerFiles[idx+1], mergerFiles[idx]];
+                        updateMergerFileUI();
+                        syncMergerInput();
+                        resetMergerOutput();
                     }
                 });
-                if (addedCount > 0) {
-                    resetOutput();
-                    updateFileListUI();
-                    rebuildFileInput();
-                    if (addedCount < pdfFiles.length) {
-                        showToast(`Added ${addedCount} new PDF(s) — duplicates skipped.`);
-                    } else {
-                        showToast(`✅ Added ${addedCount} PDF(s)`);
-                    }
-                } else {
-                    showToast('All dropped files are already in the list.', true);
+            });
+            mergeFileList.querySelectorAll('.remove-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    const idx = parseInt(btn.dataset.index);
+                    mergerFiles.splice(idx, 1);
+                    updateMergerFileUI();
+                    syncMergerInput();
+                    resetMergerOutput();
+                });
+            });
+        }
+
+        function syncMergerInput() {
+            const dt = new DataTransfer();
+            mergerFiles.forEach(f => dt.items.add(f));
+            mergeFileInput.files = dt.files;
+        }
+
+        function resetMergerOutput() {
+            mergedPdfBlob = null;
+            mergeDownloadSection.classList.remove('visible');
+            mergeProgress.classList.remove('visible');
+            mergeStatusText.textContent = 'Merging...';
+            mergeProgressDetail.textContent = '';
+            mergePdfSize.textContent = '';
+        }
+
+        mergeClearBtn.addEventListener('click', () => {
+            if (isMerging) return;
+            mergerFiles = [];
+            mergeFileInput.value = '';
+            updateMergerFileUI();
+            resetMergerOutput();
+        });
+
+        mergeFileInput.addEventListener('change', () => {
+            if (isMerging) return;
+            const incoming = Array.from(mergeFileInput.files).filter(f =>
+                f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+            );
+            const existingKeys = new Set(mergerFiles.map(f => `${f.name}__${f.size}__${f.lastModified}`));
+            let added = 0;
+            incoming.forEach(f => {
+                const key = `${f.name}__${f.size}__${f.lastModified}`;
+                if (!existingKeys.has(key)) {
+                    mergerFiles.push(f);
+                    existingKeys.add(key);
+                    added++;
                 }
             });
+            if (added > 0) {
+                resetMergerOutput();
+                updateMergerFileUI();
+                syncMergerInput();
+                showToast(`✅ Added ${added} PDF(s)`);
+            } else if (incoming.length > 0) {
+                showToast('Already in list.', true);
+            }
+            mergeFileInput.value = '';
+            syncMergerInput();
+        });
 
-            // Click on upload zone triggers file input
-            uploadZone.addEventListener('click', (e) => {
-                if (isProcessing) return;
-                // If the click was on the file input itself, let it handle naturally
-                if (e.target === fileInput) return;
-                fileInput.click();
-            });
-
-            // ──────────────────────────────────────
-            // Core: Process PDFs & create ZIP
-            // ──────────────────────────────────────
-            convertBtn.addEventListener('click', async () => {
-                if (isProcessing || selectedFiles.length === 0) return;
-                if (typeof pdfjsLib === 'undefined') {
-                    showToast('PDF.js library failed to load. Please refresh the page.', true);
-                    return;
-                }
-                if (typeof JSZip === 'undefined') {
-                    showToast('JSZip library failed to load. Please refresh the page.', true);
-                    return;
-                }
-                if (typeof saveAs === 'undefined') {
-                    showToast('FileSaver.js library failed to load. Please refresh the page.', true);
-                    return;
-                }
-
-                setProcessingState(true);
-                resetOutput();
-                progressSection.classList.add('visible');
-                downloadSection.classList.remove('visible');
-                generatedZipBlob = null;
-
-                const scale = parseFloat(scaleSlider.value);
-                const quality = parseInt(qualitySlider.value) / 100;
-
-                const zip = new JSZip();
-                const folderNameCounters = {}; // For deduplicating folder names
-
-                // ── Phase 1: Count total pages ──────────────────
-                statusText.textContent = 'Analyzing PDFs...';
-                statusPercent.textContent = '0%';
-                progressBar.style.width = '0%';
-                progressDetail.textContent = 'Loading PDF files to count pages...';
-
-                const pdfInfos = []; // { file, pdfProxy, numPages, folderName }
-                let totalPages = 0;
-                const allArrayBuffers = []; // Keep references for potential cleanup
-
-                try {
-                    for (let i = 0; i < selectedFiles.length; i++) {
-                        const file = selectedFiles[i];
-                        progressDetail.textContent = `Loading: ${file.name}...`;
-                        const arrayBuffer = await file.arrayBuffer();
-                        allArrayBuffers.push(arrayBuffer);
-                        const pdfProxy = await pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
-                        const numPages = pdfProxy.numPages;
-                        totalPages += numPages;
-
-                        // Determine folder name
-                        let baseFolderName = file.name.replace(/\.pdf$/i, '').trim();
-                        // Sanitize: replace problematic chars
-                        baseFolderName = baseFolderName.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/\.+$/, '');
-                        if (!baseFolderName || baseFolderName.length === 0) {
-                            baseFolderName = 'PDF_Pages';
-                        }
-                        // Deduplicate folder names
-                        let folderName = baseFolderName;
-                        if (folderNameCounters[baseFolderName] !== undefined) {
-                            folderNameCounters[baseFolderName]++;
-                            folderName = baseFolderName + '_' + folderNameCounters[baseFolderName];
-                        } else {
-                            folderNameCounters[baseFolderName] = 0;
-                        }
-
-                        pdfInfos.push({ file, pdfProxy, numPages, folderName, arrayBuffer });
-                    }
-
-                    if (totalPages === 0) {
-                        throw new Error('No pages found in the selected PDFs.');
-                    }
-
-                    // ── Phase 2: Render all pages ──────────────────
-                    statusText.textContent = 'Converting pages...';
-                    let processedPages = 0;
-
-                    for (const info of pdfInfos) {
-                        const { pdfProxy, numPages, folderName, file } = info;
-                        const folder = zip.folder(folderName);
-
-                        for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-                            progressDetail.textContent =
-                                `Rendering: ${file.name} — Page ${pageNum} of ${numPages}`;
-                            statusText.textContent = 'Converting pages...';
-                            const percent = Math.round((processedPages / totalPages) * 100);
-                            statusPercent.textContent = percent + '%';
-                            progressBar.style.width = percent + '%';
-
-                            const page = await pdfProxy.getPage(pageNum);
-                            const viewport = page.getViewport({ scale });
-                            const canvas = document.createElement('canvas');
-                            canvas.width = Math.floor(viewport.width);
-                            canvas.height = Math.floor(viewport.height);
-                            const ctx = canvas.getContext('2d');
-
-                            await page.render({
-                                canvasContext: ctx,
-                                viewport: viewport,
-                            }).promise;
-
-                            // Convert canvas to JPEG blob
-                            const jpgBlob = await new Promise((resolve, reject) => {
-                                canvas.toBlob(
-                                    (blob) => {
-                                        if (blob) resolve(blob);
-                                        else reject(new Error('Canvas toBlob returned null'));
-                                    },
-                                    'image/jpeg',
-                                    quality
-                                );
-                            });
-
-                            // Pad page number for sorting
-                            const paddedPage = String(pageNum).padStart(
-                                Math.max(3, String(numPages).length),
-                                '0'
-                            );
-                            folder.file(`page_${paddedPage}.jpg`, jpgBlob);
-
-                            // Clean up canvas
-                            canvas.width = 0;
-                            canvas.height = 0;
-                            ctx.clearRect(0, 0, 0, 0);
-
-                            processedPages++;
-                            const percent2 = Math.round((processedPages / totalPages) * 100);
-                            statusPercent.textContent = percent2 + '%';
-                            progressBar.style.width = percent2 + '%';
-                        }
-
-                        // Clean up PDF proxy
-                        try { pdfProxy.destroy(); } catch (e) { /* ignore */ }
-                    }
-
-                    // ── Phase 3: Generate ZIP ──────────────────
-                    statusText.textContent = 'Creating ZIP archive...';
-                    progressDetail.textContent = 'Compressing files into ZIP...';
-                    statusPercent.textContent = '95%';
-                    progressBar.style.width = '95%';
-
-                    const zipBlob = await zip.generateAsync({
-                        type: 'blob',
-                        compression: 'DEFLATE',
-                        compressionOptions: { level: 1 }, // Low compression since JPEGs are already compressed
-                    }, (meta) => {
-                        // JSZip progress callback
-                        const zipPercent = 95 + Math.round((meta.percent || 0) * 0.05);
-                        statusPercent.textContent = Math.min(zipPercent, 100) + '%';
-                        progressBar.style.width = Math.min(zipPercent, 100) + '%';
-                    });
-
-                    generatedZipBlob = zipBlob;
-
-                    // ── Done ──────────────────
-                    statusPercent.textContent = '100%';
-                    progressBar.style.width = '100%';
-                    statusText.textContent = 'Done!';
-                    progressDetail.textContent =
-                        `✅ Converted ${totalPages} page(s) from ${selectedFiles.length} PDF(s)`;
-
-                    // Format size
-                    const sizeMB = (zipBlob.size / (1024 * 1024)).toFixed(2);
-                    const sizeKB = (zipBlob.size / 1024).toFixed(1);
-                    const sizeStr = zipBlob.size > 1024 * 1024 ?
-                        `${sizeMB} MB` :
-                        `${sizeKB} KB`;
-                    zipSizeLabel.textContent = `ZIP file size: ${sizeStr} • ${totalPages} image(s) total`;
-
-                    downloadSection.classList.add('visible');
-                    showToast('🎉 Conversion complete! Ready to download.');
-
-                } catch (err) {
-                    console.error('Conversion error:', err);
-                    progressDetail.textContent = '❌ Error: ' + (err.message || 'Unknown error');
-                    statusText.textContent = 'Failed';
-                    statusPercent.textContent = '—';
-                    progressBar.style.width = '100%';
-                    progressBar.style.background = '#ef4444';
-                    showToast('❌ Conversion failed: ' + (err.message || 'Unknown error'), true);
-                    // Reset progress bar color after a delay
-                    setTimeout(() => {
-                        progressBar.style.background = '';
-                    }, 3000);
-                } finally {
-                    setProcessingState(false);
-                    // Clean up remaining pdf proxies just in case
-                    for (const info of pdfInfos) {
-                        try { info.pdfProxy.destroy(); } catch (e) { /* ignore */ }
-                    }
+        mergeUploadZone.addEventListener('dragover', (e) => {
+            if (isMerging) return;
+            e.preventDefault();
+            mergeUploadZone.classList.add('drag-over');
+        });
+        mergeUploadZone.addEventListener('dragleave', () => mergeUploadZone.classList.remove('drag-over'));
+        mergeUploadZone.addEventListener('drop', (e) => {
+            if (isMerging) return;
+            e.preventDefault();
+            mergeUploadZone.classList.remove('drag-over');
+            const files = Array.from(e.dataTransfer.files).filter(f =>
+                f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf')
+            );
+            const existingKeys = new Set(mergerFiles.map(f => `${f.name}__${f.size}__${f.lastModified}`));
+            let added = 0;
+            files.forEach(f => {
+                const key = `${f.name}__${f.size}__${f.lastModified}`;
+                if (!existingKeys.has(key)) {
+                    mergerFiles.push(f);
+                    existingKeys.add(key);
+                    added++;
                 }
             });
+            if (added > 0) {
+                resetMergerOutput();
+                updateMergerFileUI();
+                syncMergerInput();
+                showToast(`✅ Added ${added} PDF(s)`);
+            } else if (files.length > 0) {
+                showToast('Already in list.', true);
+            }
+        });
+        mergeUploadZone.addEventListener('click', (e) => {
+            if (isMerging) return;
+            if (e.target !== mergeFileInput) mergeFileInput.click();
+        });
 
-            // ──────────────────────────────────────
-            // Download button
-            // ──────────────────────────────────────
-            downloadBtn.addEventListener('click', () => {
-                if (!generatedZipBlob) {
-                    showToast('No ZIP file available. Please convert first.', true);
-                    return;
+        mergeBtn.addEventListener('click', async () => {
+            if (isMerging || mergerFiles.length < 2) return;
+            if (typeof PDFLib === 'undefined' || typeof saveAs === 'undefined') {
+                showToast('pdf-lib or FileSaver not loaded.', true);
+                return;
+            }
+            isMerging = true;
+            mergeBtn.disabled = true;
+            mergeBtn.textContent = '⏳ Merging...';
+            resetMergerOutput();
+            mergeProgress.classList.add('visible');
+            mergeStatusText.textContent = 'Loading PDFs...';
+            mergeProgressDetail.textContent = '';
+
+            try {
+                const { PDFDocument } = PDFLib;
+                const mergedDoc = await PDFDocument.create();
+                for (let i = 0; i < mergerFiles.length; i++) {
+                    const file = mergerFiles[i];
+                    mergeProgressDetail.textContent = `Processing: ${file.name} (${i+1}/${mergerFiles.length})`;
+                    const arrayBuf = await file.arrayBuffer();
+                    const srcDoc = await PDFDocument.load(arrayBuf);
+                    const copiedPages = await mergedDoc.copyPages(srcDoc, srcDoc.getPageIndices());
+                    copiedPages.forEach(page => mergedDoc.addPage(page));
                 }
-                const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
-                const filename = `pdf_converted_${timestamp}.zip`;
-                saveAs(generatedZipBlob, filename);
-                showToast('📥 Download started!');
-            });
+                mergeProgressDetail.textContent = 'Saving merged PDF...';
+                const pdfBytes = await mergedDoc.save();
+                mergedPdfBlob = new Blob([pdfBytes], { type: 'application/pdf' });
+                const size = mergedPdfBlob.size > 1024*1024 ? (mergedPdfBlob.size/(1024*1024)).toFixed(2)+' MB' : (mergedPdfBlob.size/1024).toFixed(1)+' KB';
+                mergePdfSize.textContent = `Merged PDF size: ${size}`;
+                mergeDownloadSection.classList.add('visible');
+                mergeStatusText.textContent = 'Done!';
+                showToast('✅ PDFs merged successfully');
+            } catch (err) {
+                mergeProgressDetail.textContent = '❌ Error: ' + err.message;
+                showToast('❌ Merge failed: ' + err.message, true);
+            } finally {
+                isMerging = false;
+                mergeBtn.disabled = mergerFiles.length < 2;
+                mergeBtn.textContent = '🔗 Merge PDFs & Download';
+            }
+        });
 
-            // ──────────────────────────────────────
-            // Initial state
-            // ──────────────────────────────────────
-            updateFileListUI();
-            resetOutput();
-            setProcessingState(false);
+        mergeDownloadBtn.addEventListener('click', () => {
+            if (mergedPdfBlob) {
+                saveAs(mergedPdfBlob, `merged_${new Date().toISOString().slice(0,19).replace(/:/g,'-')}.pdf`);
+            }
+        });
 
-            console.log('✅ PDF to JPG Converter ready.');
-            console.log('   - Drop PDFs or click to select');
-            console.log('   - Adjust scale & quality');
-            console.log('   - Click "Convert & Create ZIP"');
-            console.log('   - Download the resulting ZIP');
-        })();
-    </script>
+        function escapeHTML(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+
+        // Initial states
+        updateConverterFileUI();
+        updateMergerFileUI();
+        switchMode('convert');
+    })();
+</script>
 </body>
 </html>
